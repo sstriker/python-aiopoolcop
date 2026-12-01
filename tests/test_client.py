@@ -75,6 +75,17 @@ class TestErrorHandling:
         with pytest.raises(PoolCopClientAuthError):
             await api.get_pools()
 
+    async def test_auth_error_includes_body(
+        self, api: PoolCopClientAPI, mock_api: aioresponses
+    ):
+        mock_api.get(
+            URL_PATTERN, status=403, body='{"message":"Missing or invalid API key."}'
+        )
+        with pytest.raises(
+            PoolCopClientAuthError, match=r"\(403\): .*Missing or invalid API key"
+        ):
+            await api.get_pools()
+
     async def test_404_not_found(self, api: PoolCopClientAPI, mock_api: aioresponses):
         mock_api.get(URL_PATTERN, status=404)
         with pytest.raises(PoolCopClientNotFoundError):

@@ -146,7 +146,14 @@ class PoolCopClientAPI:
         if status < HTTPStatus.BAD_REQUEST:
             return
         if status == HTTPStatus.UNAUTHORIZED or status == HTTPStatus.FORBIDDEN:
+            # Include the response body: a valid key has been rejected for a
+            # while, and the body is the only clue to why.
             msg = f"Authentication failed ({status})"
+            detail = ""
+            with contextlib.suppress(Exception):
+                detail = (await response.text()).strip()[:200]
+            if detail:
+                msg = f"{msg}: {detail}"
             raise PoolCopClientAuthError(msg)
         if status == HTTPStatus.PAYMENT_REQUIRED:
             msg = "The device's cloud access has expired"
