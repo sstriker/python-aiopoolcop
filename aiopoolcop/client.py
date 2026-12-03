@@ -24,6 +24,7 @@ from .exceptions import (
     PoolCopClientRateLimitError,
 )
 from .models import (
+    AlarmCatalog,
     FiltrationTimer,
     Pool,
     PoolCopCommand,
@@ -32,6 +33,24 @@ from .models import (
 
 # Safety net against a server that keeps reporting hasNextPage.
 MAX_PAGES = 100
+
+
+async def _retry_after(response: Any) -> float | None:
+    """Return the seconds to wait after a 429, or None if not given.
+
+    The body's ``retryAfterMs`` is exact; the ``Retry-After`` header is
+    rounded to whole seconds. When both are present the longer one wins.
+    """
+    waits: list[float] = []
+    with contextlib.suppress(Exception):
+        if header := response.headers.get("Retry-After"):
+            waits.append(float(int(header)))
+    with contextlib.suppress(Exception):
+        body = await response.json(content_type=None)
+        milliseconds = body["retryAfterMs"]
+        if isinstance(milliseconds, int | float) and milliseconds >= 0:
+            waits.append(milliseconds / 1000)
+    return max(waits) if waits else None
 
 
 @dataclass
@@ -162,13 +181,9 @@ class PoolCopClientAPI:
             msg = "Resource not found"
             raise PoolCopClientNotFoundError(msg)
         if status == HTTPStatus.TOO_MANY_REQUESTS:
-            retry_after = None
-            with contextlib.suppress(Exception):
-                data = response.headers.get("Retry-After")
-                if data:
-                    retry_after = int(data)
-            msg = "Rate limit exceeded"
-            raise PoolCopClientRateLimitError(msg, retry_after=retry_after)
+            raise PoolCopClientRateLimitError(
+                "Rate limit exceeded", retry_after=await _retry_after(response)
+            )
         detail = ""
         with contextlib.suppress(Exception):
             detail = (await response.text()).strip()[:200]
@@ -223,6 +238,18 @@ class PoolCopClientAPI:
         """Get a specific pool by ID."""
         data = await self._request("GET", f"/pools/{pool_id}")
         return Pool.from_dict(data)
+
+    # ------------------------------------------------------------------
+    # Alarm endpoints
+    # ------------------------------------------------------------------
+
+    async def get_alarms(self) -> AlarmCatalog:
+        """Get every alarm the devices can raise, per device family.
+
+        Labels and descriptions are in the language of the API key's user.
+        """
+        data = await self._request("GET", "/alarms")
+        return AlarmCatalog.from_dict(data if isinstance(data, dict) else {})
 
     # ------------------------------------------------------------------
     # Device endpoints

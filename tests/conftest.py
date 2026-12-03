@@ -15,6 +15,7 @@ DEVICE_RESPONSE = {
     "installationDate": "2022-07-05T00:00:04+02:00",
     "connectionDate": "2026-04-04T16:00:59+02:00",
     "lastPing": "00:00:10.5820637",
+    "timezone": "Europe/Amsterdam",
     "isFullyConnected": True,
     "cloudAccessState": "Unlimited",
     "state": {

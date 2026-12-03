@@ -16,6 +16,8 @@ from .exceptions import (
 )
 from .models import (
     AcoSettings,
+    Alarm,
+    AlarmCatalog,
     AuxSettings,
     AuxTimer,
     DeviceHistory,
@@ -51,6 +53,8 @@ from .models import (
 
 __all__ = [
     "AcoSettings",
+    "Alarm",
+    "AlarmCatalog",
     "AuxSettings",
     "AuxTimer",
     "DeviceHistory",

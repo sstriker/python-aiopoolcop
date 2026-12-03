@@ -860,6 +860,8 @@ class PoolCopDevice:
     installation_date: str | None = None
     connection_date: str | None = None
     last_ping: str | None = None
+    # IANA timezone of the device's pool, e.g. "Europe/Paris".
+    timezone: str | None = None
     is_fully_connected: bool = False
     cloud_access_state: str = ""
     state: DeviceState = field(default_factory=DeviceState)
@@ -884,6 +886,7 @@ class PoolCopDevice:
             installation_date=data.get("installationDate"),
             connection_date=data.get("connectionDate"),
             last_ping=data.get("lastPing"),
+            timezone=data.get("timezone") or None,
             is_fully_connected=data.get("isFullyConnected", False),
             cloud_access_state=data.get("cloudAccessState", ""),
             state=DeviceState.from_dict(state_data),
@@ -920,3 +923,70 @@ class PoolCopCommand:
             confirmation_date=data.get("confirmationDate"),
             is_delivered=data.get("isDelivered", False),
         )
+
+
+# ---------------------------------------------------------------------------
+# Alarms
+# ---------------------------------------------------------------------------
+
+# Device families in the alarm catalog. versionInfo.model values of the newer
+# family; every other model uses the older catalog.
+NEWER_MODELS: frozenset[str] = frozenset(
+    {"PoolCop Infinity - PoolCop Core / SPACE Pro - SPACE Satellite"}
+)
+
+
+@dataclass(frozen=True)
+class Alarm:
+    """An alarm a device can raise."""
+
+    code: str
+    severity: str = ""
+    label: str = ""
+    description: str = ""
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Alarm:
+        return cls(
+            code=data.get("code", ""),
+            severity=data.get("severity", ""),
+            label=data.get("label", ""),
+            description=data.get("description", ""),
+        )
+
+
+@dataclass(frozen=True)
+class AlarmCatalog:
+    """The alarms per device family, from GET /alarms."""
+
+    older: list[Alarm] = field(default_factory=list)
+    newer: list[Alarm] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> AlarmCatalog:
+        def parse(key: str) -> list[Alarm]:
+            return [
+                Alarm.from_dict(item)
+                for item in data.get(key) or []
+                if isinstance(item, dict) and item.get("code")
+            ]
+
+        return cls(
+            older=parse("older"),
+            newer=parse("poolCopInfinityPoolCopCoreOrSpaceProSpaceSatellite"),
+        )
+
+    def for_model(self, model: str) -> dict[str, Alarm]:
+        """Return the alarms of a device's family by code.
+
+        ``model`` is the device's ``versionInfo.model``. Codes missing from
+        its family fall back to the other family.
+        """
+        own, other = (
+            (self.newer, self.older)
+            if model in NEWER_MODELS
+            else (self.older, self.newer)
+        )
+        alarms = {alarm.code: alarm for alarm in other}
+        alarms.update({alarm.code: alarm for alarm in own})
+        return alarms
