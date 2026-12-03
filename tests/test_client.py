@@ -101,6 +101,55 @@ class TestErrorHandling:
             await api.get_pools()
         assert exc_info.value.retry_after == 10
 
+    async def test_429_retry_after_ms(
+        self, api: PoolCopClientAPI, mock_api: aioresponses
+    ):
+        mock_api.get(
+            URL_PATTERN,
+            status=429,
+            payload={
+                "error": "entity_rate_limit_exceeded",
+                "message": "Too many requests on this device.",
+                "retryAfterMs": 1872,
+                "entityType": "Device",
+                "entityId": 2478,
+            },
+        )
+        with pytest.raises(PoolCopClientRateLimitError) as exc_info:
+            await api.get_device(2478)
+        assert exc_info.value.retry_after == 1.872
+
+    async def test_429_longest_wait_wins(
+        self, api: PoolCopClientAPI, mock_api: aioresponses
+    ):
+        mock_api.get(
+            URL_PATTERN,
+            status=429,
+            headers={"Retry-After": "1"},
+            payload={"retryAfterMs": 1872},
+        )
+        with pytest.raises(PoolCopClientRateLimitError) as exc_info:
+            await api.get_device(2478)
+        assert exc_info.value.retry_after == 1.872
+
+        mock_api.get(
+            URL_PATTERN,
+            status=429,
+            headers={"Retry-After": "2"},
+            payload={"retryAfterMs": 1872},
+        )
+        with pytest.raises(PoolCopClientRateLimitError) as exc_info:
+            await api.get_device(2478)
+        assert exc_info.value.retry_after == 2
+
+    async def test_429_without_wait(
+        self, api: PoolCopClientAPI, mock_api: aioresponses
+    ):
+        mock_api.get(URL_PATTERN, status=429, body="slow down")
+        with pytest.raises(PoolCopClientRateLimitError) as exc_info:
+            await api.get_pools()
+        assert exc_info.value.retry_after is None
+
     async def test_402_access_expired(
         self, api: PoolCopClientAPI, mock_api: aioresponses
     ):
@@ -323,10 +372,62 @@ class TestDevice:
             "volume": "[gal_us]",
         }
 
+    async def test_get_alarms(self, api: PoolCopClientAPI, mock_api: aioresponses):
+        mock_api.get(
+            f"{BASE_URL}/alarms",
+            payload={
+                "older": [
+                    {
+                        "code": "ORPLow",
+                        "severity": "Warning",
+                        "label": "ORP low",
+                        "description": "The ORP value is below the low threshold.",
+                    },
+                    {"code": "", "severity": "Remind", "label": "", "description": ""},
+                ],
+                "poolCopInfinityPoolCopCoreOrSpaceProSpaceSatellite": [
+                    {
+                        "code": "ORPLow",
+                        "severity": "Error",
+                        "label": "ORP too low",
+                        "description": "",
+                    },
+                    {
+                        "code": "WaterLevelLow",
+                        "severity": "Failure",
+                        "label": "Water level low",
+                        "description": "",
+                    },
+                ],
+            },
+        )
+        catalog = await api.get_alarms()
+        assert [a.code for a in catalog.older] == ["ORPLow"]
+        assert catalog.older[0].severity == "Warning"
+        assert catalog.older[0].description.startswith("The ORP value")
+
+        older = catalog.for_model("PoolCop Evolution / SPACE Evolution")
+        assert older["ORPLow"].label == "ORP low"
+        # Codes missing from the family fall back to the other one
+        assert older["WaterLevelLow"].severity == "Failure"
+
+        newer = catalog.for_model(
+            "PoolCop Infinity - PoolCop Core / SPACE Pro - SPACE Satellite"
+        )
+        assert newer["ORPLow"].label == "ORP too low"
+
+    async def test_get_alarms_empty(
+        self, api: PoolCopClientAPI, mock_api: aioresponses
+    ):
+        mock_api.get(f"{BASE_URL}/alarms", payload=[])
+        catalog = await api.get_alarms()
+        assert catalog.for_model("") == {}
+
     async def test_get_device(self, api: PoolCopClientAPI, mock_api: aioresponses):
         mock_api.get(f"{BASE_URL}/devices/2478", payload=DEVICE_RESPONSE)
         device = await api.get_device(2478)
         assert device.id == 2478
+        assert device.timezone == "Europe/Amsterdam"
         assert device.nickname == "Striker"
         assert device.is_fully_connected is True
 

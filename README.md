@@ -72,6 +72,7 @@ Pass your own `aiohttp.ClientSession` with `session=` to share a session
 | `get_devices(page=None)` | `GET /devices` |
 | `get_device(device_id)` | `GET /devices/{id}`: state, settings, history, equipment, versions |
 | `get_commands(device_id, page=1)` | `GET /devices/{id}/commands` |
+| `get_alarms()` | `GET /alarms`: every alarm code with its severity, label and description |
 | `set_pump(device_id, on=..., pump_id=0)` | `POST .../interactions/pumpstate` |
 | `set_pump_speed(device_id, speed)` | `POST .../interactions/pumpspeed` |
 | `set_pump_forced(device_id, mode)` | `POST .../interactions/pumpforced` |
@@ -88,13 +89,19 @@ Pass your own `aiohttp.ClientSession` with `session=` to share a session
 you pass `page=`. `get_commands()` returns one
 page of the command history, latest first.
 
+`get_alarms()` returns an `AlarmCatalog` with one list per device family;
+`catalog.for_model(device.version_info.model)` maps the codes in
+`device.state.alarms` to their `Alarm` (severity `Remind`, `Warning`, `Error`
+or `Failure`, and a label and description in the user's language).
+
 ### Behaviour of the API to be aware of
 
 - **Rate limits:** at most one request per second per key, and 10 seconds
   between requests on the same entity (pump state, valve position and
   auxiliary state are exempt and allow 1 second). Exceeding them raises
-  `PoolCopClientRateLimitError`, which carries `retry_after` when the
-  server sends it. The client spaces its own requests by
+  `PoolCopClientRateLimitError`, which carries `retry_after`: the seconds to
+  wait (from the body's `retryAfterMs` or the `Retry-After` header, whichever
+  is longer), or `None` if the server didn't say. The client spaces its own requests by
   `min_request_interval` (default 1 second), so use one client per key;
   the 10-second per-entity limit is up to you.
 - **Commands are asynchronous:** interaction calls are accepted with HTTP 202

@@ -26,8 +26,9 @@ class PoolCopClientNotFoundError(PoolCopClientError):
 class PoolCopClientRateLimitError(PoolCopClientError):
     """PoolCop Client API rate limit exceeded."""
 
-    def __init__(self, message: str, *, retry_after: int | None = None) -> None:
+    def __init__(self, message: str, *, retry_after: float | None = None) -> None:
         super().__init__(message)
+        # Seconds to wait before retrying, or None if the API didn't say.
         self.retry_after = retry_after
 
 
