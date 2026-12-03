@@ -29,6 +29,7 @@ from .models import (
     Pool,
     PoolCopCommand,
     PoolCopDevice,
+    WaterValveOptions,
 )
 
 # Safety net against a server that keeps reporting hasNextPage.
@@ -322,6 +323,22 @@ class PoolCopClientAPI:
             params={"valvePosition": position, "filterId": filter_id},
             return_json=False,
         )
+
+    async def set_water_valve(self, device_id: int, *, open_valve: bool) -> None:
+        """Open (refill) or close the water valve of the water level system."""
+        await self._request(
+            "POST",
+            f"/devices/{device_id}/interactions/watervalve",
+            params={"state": str(open_valve).lower()},
+            return_json=False,
+        )
+
+    async def get_water_valve_options(self, device_id: int) -> WaterValveOptions:
+        """Tell whether the water valve can be opened or closed now, and why not."""
+        data = await self._request(
+            "OPTIONS", f"/devices/{device_id}/interactions/watervalve"
+        )
+        return WaterValveOptions.from_dict(data if isinstance(data, dict) else {})
 
     async def stop_backwash(self, device_id: int) -> None:
         """Stop a backwash in progress."""

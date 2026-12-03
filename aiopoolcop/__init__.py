@@ -32,6 +32,7 @@ from .models import (
     FiltrationSettings,
     FiltrationTimer,
     FlowVisInfo,
+    HydrostaticPressureThresholds,
     JetStreamInfo,
     OrpSettings,
     PhSettings,
@@ -49,6 +50,7 @@ from .models import (
     VersionInfo,
     WaterLevelInfo,
     WaterLevelSettings,
+    WaterValveOptions,
 )
 
 __all__ = [
@@ -69,6 +71,7 @@ __all__ = [
     "FiltrationSettings",
     "FiltrationTimer",
     "FlowVisInfo",
+    "HydrostaticPressureThresholds",
     "JetStreamInfo",
     "OrpSettings",
     "PhSettings",
@@ -99,5 +102,6 @@ __all__ = [
     "VersionInfo",
     "WaterLevelInfo",
     "WaterLevelSettings",
+    "WaterValveOptions",
     "parse_units",
 ]

@@ -79,6 +79,8 @@ Pass your own `aiohttp.ClientSession` with `session=` to share a session
 | `set_filtration_timer(device_id, mode, timers=None, filtration_id=None)` | `POST .../interactions/filtrationtimer` |
 | `set_valve_position(device_id, position)` | `POST .../interactions/valveposition` |
 | `stop_backwash(device_id)` | `POST .../interactions/stopbackwash` |
+| `set_water_valve(device_id, open_valve=...)` | `POST .../interactions/watervalve` (refill) |
+| `get_water_valve_options(device_id)` | `OPTIONS .../interactions/watervalve`: whether it can open or close now, and why not |
 | `set_auxiliary(device_id, module, aux_id, on=...)` | `POST .../interactions/auxstate` |
 | `set_heating_setpoint(device_id, setpoint, aux_id, module)` | `POST .../interactions/heatingsetpoint` |
 | `set_jet_stream(device_id, on=...)` | `POST .../interactions/jetstreamstate` |
