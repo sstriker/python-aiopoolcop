@@ -71,6 +71,11 @@ class TestWaterLevelInfo:
         wl = WaterLevelInfo.from_dict({})
         assert wl.is_on_target is False
         assert wl.is_on_error is False
+        assert wl.hydrostatic_level is None
+
+    def test_hydrostatic_level(self):
+        wl = WaterLevelInfo.from_dict({"hydrostaticPressureWaterLevelMeasure": 77})
+        assert wl.hydrostatic_level == 77
 
 
 class TestPoolCoverInfo:
@@ -238,6 +243,23 @@ class TestWaterLevelSettings:
         assert wl.can_refill is True
         assert wl.max_fill_duration == "01:20:00"
         assert wl.reduction_threshold == 30
+        assert wl.hydrostatic_pressure_thresholds is None
+
+    def test_hydrostatic_thresholds(self):
+        wl = WaterLevelSettings.from_dict(
+            {
+                "hydrostaticPressureThresholds": {
+                    "lowAlertOrRefillTrigger": 15,
+                    "targetedLevel": 44,
+                    "highAlertOrBackwashTrigger": 125,
+                }
+            }
+        )
+        thresholds = wl.hydrostatic_pressure_thresholds
+        assert thresholds is not None
+        assert thresholds.low_alert_or_refill_trigger == 15
+        assert thresholds.targeted_level == 44
+        assert thresholds.high_alert_or_backwash_trigger == 125
 
 
 class TestDeviceSettings:

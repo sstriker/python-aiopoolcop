@@ -533,6 +533,47 @@ class TestInteractions:
         await api.stop_backwash(2478)
         _sent(mock_api, "POST", "/devices/2478/interactions/stopbackwash")
 
+    @pytest.mark.parametrize(
+        ("open_valve", "state"), [(True, "true"), (False, "false")]
+    )
+    async def test_set_water_valve(
+        self, api: PoolCopClientAPI, mock_api: aioresponses, open_valve, state
+    ):
+        mock_api.post(
+            f"{BASE_URL}/devices/2478/interactions/watervalve?state={state}",
+            status=202,
+        )
+        await api.set_water_valve(2478, open_valve=open_valve)
+        _sent(mock_api, "POST", "/devices/2478/interactions/watervalve")
+
+    async def test_get_water_valve_options(
+        self, api: PoolCopClientAPI, mock_api: aioresponses
+    ):
+        mock_api.add(
+            f"{BASE_URL}/devices/2478/interactions/watervalve",
+            "OPTIONS",
+            payload={
+                "canOpen": False,
+                "openBlockedReason": "A water level alarm is active.",
+                "canClose": True,
+            },
+        )
+        options = await api.get_water_valve_options(2478)
+        assert options.can_open is False
+        assert options.open_blocked_reason == "A water level alarm is active."
+        assert options.can_close is True
+        assert options.close_blocked_reason is None
+
+    async def test_get_water_valve_options_empty(
+        self, api: PoolCopClientAPI, mock_api: aioresponses
+    ):
+        mock_api.add(
+            f"{BASE_URL}/devices/2478/interactions/watervalve", "OPTIONS", payload=[]
+        )
+        options = await api.get_water_valve_options(2478)
+        assert options.can_open is False
+        assert options.can_close is False
+
     async def test_set_filtration_timer_mode_only(
         self, api: PoolCopClientAPI, mock_api: aioresponses
     ):

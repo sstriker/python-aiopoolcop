@@ -51,6 +51,8 @@ class WaterLevelInfo:
     is_on_error: bool = False
     is_refilling: bool = False
     is_measuring: bool = False
+    # Level in cm, from an analog (hydrostatic pressure) water level sensor
+    hydrostatic_level: float | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> WaterLevelInfo:
@@ -63,6 +65,7 @@ class WaterLevelInfo:
             is_on_error=data.get("isOnError", False),
             is_refilling=data.get("isRefilling", False),
             is_measuring=data.get("isMeasuring", False),
+            hydrostatic_level=data.get("hydrostaticPressureWaterLevelMeasure"),
         )
 
 
@@ -570,6 +573,23 @@ class DisinfectionSettings:
 
 
 @dataclass(frozen=True)
+class HydrostaticPressureThresholds:
+    """Levels (cm) of an analog hydrostatic pressure water level sensor."""
+
+    low_alert_or_refill_trigger: float | None = None
+    targeted_level: float | None = None
+    high_alert_or_backwash_trigger: float | None = None
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> HydrostaticPressureThresholds:
+        return cls(
+            low_alert_or_refill_trigger=data.get("lowAlertOrRefillTrigger"),
+            targeted_level=data.get("targetedLevel"),
+            high_alert_or_backwash_trigger=data.get("highAlertOrBackwashTrigger"),
+        )
+
+
+@dataclass(frozen=True)
 class WaterLevelSettings:
     """Water level settings."""
 
@@ -581,9 +601,12 @@ class WaterLevelSettings:
     max_fill_duration: str = "00:00:00"
     draining_duration: str = "00:00:00"
     continuous_fill: bool = False
+    # Only on devices with an analog water level sensor
+    hydrostatic_pressure_thresholds: HydrostaticPressureThresholds | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> WaterLevelSettings:
+        thresholds = data.get("hydrostaticPressureThresholds")
         return cls(
             installed=data.get("installed", False),
             set_point=data.get("setPoint", "Normal"),
@@ -593,6 +616,11 @@ class WaterLevelSettings:
             max_fill_duration=data.get("maxFillDuration", "00:00:00"),
             draining_duration=data.get("drainingDuration", "00:00:00"),
             continuous_fill=data.get("continuousFill", False),
+            hydrostatic_pressure_thresholds=(
+                HydrostaticPressureThresholds.from_dict(thresholds)
+                if isinstance(thresholds, dict)
+                else None
+            ),
         )
 
 
@@ -990,3 +1018,22 @@ class AlarmCatalog:
         alarms = {alarm.code: alarm for alarm in other}
         alarms.update({alarm.code: alarm for alarm in own})
         return alarms
+
+
+@dataclass(frozen=True)
+class WaterValveOptions:
+    """Whether the water valve can be opened or closed now, and why not."""
+
+    can_open: bool = False
+    can_close: bool = False
+    open_blocked_reason: str | None = None
+    close_blocked_reason: str | None = None
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> WaterValveOptions:
+        return cls(
+            can_open=bool(data.get("canOpen", False)),
+            can_close=bool(data.get("canClose", False)),
+            open_blocked_reason=data.get("openBlockedReason") or None,
+            close_blocked_reason=data.get("closeBlockedReason") or None,
+        )
