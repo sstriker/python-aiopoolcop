@@ -9,6 +9,8 @@ from aiopoolcop.models import (
     DeviceSettings,
     DeviceState,
     DisinfectionSettings,
+    DmxSettings,
+    DmxState,
     ElectrolyserSettings,
     EquipmentsInfo,
     FacSettings,
@@ -25,6 +27,7 @@ from aiopoolcop.models import (
     PoolSettings,
     PumpInfo,
     RemnantSettings,
+    RGBWColor,
     SuctionValveSettings,
     TcSettings,
     VersionInfo,
@@ -129,6 +132,45 @@ class TestDeviceState:
         assert state.alarms == []
         assert state.pumps == []
         assert state.auxiliaries == {}
+        assert state.dmx is None
+
+    def test_from_dict_dmx(self):
+        state = DeviceState.from_dict(
+            {
+                "dmx": {
+                    "state": True,
+                    "mode": "StaticColor",
+                    "brightness": 80,
+                    "color": {"red": 255, "green": 0, "blue": 128, "white": 0},
+                    "cycleDuration": "Normal",
+                }
+            }
+        )
+        assert state.dmx == DmxState(
+            state=True,
+            mode="StaticColor",
+            brightness=80,
+            color=RGBWColor(red=255, green=0, blue=128, white=0),
+            cycle_duration="Normal",
+        )
+
+
+class TestDmxState:
+    def test_from_dict_empty(self):
+        dmx = DmxState.from_dict({"color": None, "mode": None})
+        assert dmx == DmxState()
+        assert dmx.color == RGBWColor()
+
+
+class TestRGBWColor:
+    def test_round_trip(self):
+        data = {"red": 1, "green": 2, "blue": 3, "white": 4}
+        assert RGBWColor.from_dict(data).to_dict() == data
+
+    def test_from_dict_floats_and_missing(self):
+        color = RGBWColor.from_dict({"red": 255.0, "green": None})
+        assert color == RGBWColor(red=255)
+        assert isinstance(color.red, int)
 
 
 class TestFiltrationTimer:
@@ -275,6 +317,14 @@ class TestDeviceSettings:
         assert ds.remnant.installed is False
         assert ds.remnant.mode == "Manual"
         assert ds.suction_valve.type == "None"
+        assert ds.dmx is None
+
+    def test_from_dict_dmx(self):
+        ds = DeviceSettings.from_dict(
+            {"dmx": {"installed": True, "type": "EVAOpticsA12RGBW"}}
+        )
+        assert ds.dmx == DmxSettings(installed=True, type="EVAOpticsA12RGBW")
+        assert DmxSettings.from_dict({}) == DmxSettings()
 
     def test_from_dict_empty(self):
         ds = DeviceSettings.from_dict({})
@@ -304,6 +354,8 @@ class TestEquipmentsInfo:
         assert eq.has_orp_sensor is True
         assert eq.has_jet_stream is False
         assert eq.has_flow_meter is False
+        assert eq.has_dmx_lights is False
+        assert EquipmentsInfo.from_dict({"hasDMXLights": True}).has_dmx_lights
 
 
 class TestDeviceHistory:

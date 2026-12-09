@@ -16,6 +16,7 @@ from aiopoolcop import (
     PoolCopClientError,
     PoolCopClientNotFoundError,
     PoolCopClientRateLimitError,
+    RGBWColor,
     parse_units,
 )
 
@@ -243,6 +244,50 @@ class TestSession:
         async with PoolCopClientAPI(api_key="test-key") as api:
             await api.get_pools()
             assert api.session is not None
+
+
+class TestHealth:
+    """GET /health: public, so no key and no spacing."""
+
+    async def test_healthy(self, mock_api: aioresponses, monkeypatch):
+        async def no_sleep(_delay: float) -> None:
+            pytest.fail("check_health must not wait for a request slot")
+
+        monkeypatch.setattr("aiopoolcop.client.asyncio.sleep", no_sleep)
+        mock_api.get(f"{BASE_URL}/health", payload={"status": "ok"})
+        api = PoolCopClientAPI(api_key="secret", min_request_interval=60)
+        api._last_request = 1e12  # just made a request
+        assert await api.check_health() is True
+        call = _sent(mock_api, "GET", "/health")
+        assert "x-api-key" not in call.kwargs["headers"]
+        await api.close()
+
+    @pytest.mark.parametrize(
+        ("status", "payload"),
+        [
+            (503, {"status": "error"}),
+            (200, {"status": "error"}),
+            (200, ["ok"]),
+        ],
+    )
+    async def test_unhealthy(
+        self, api: PoolCopClientAPI, mock_api: aioresponses, status, payload
+    ):
+        mock_api.get(f"{BASE_URL}/health", status=status, payload=payload)
+        assert await api.check_health() is False
+
+    async def test_not_json(self, api: PoolCopClientAPI, mock_api: aioresponses):
+        mock_api.get(f"{BASE_URL}/health", body="<html>")
+        assert await api.check_health() is False
+
+    @pytest.mark.parametrize(
+        "exception", [TimeoutError(), ClientError(), socket.gaierror()]
+    )
+    async def test_unreachable(
+        self, api: PoolCopClientAPI, mock_api: aioresponses, exception
+    ):
+        mock_api.get(f"{BASE_URL}/health", exception=exception)
+        assert await api.check_health() is False
 
 
 # ---------------------------------------------------------------------------
@@ -573,6 +618,59 @@ class TestInteractions:
         options = await api.get_water_valve_options(2478)
         assert options.can_open is False
         assert options.can_close is False
+
+    async def test_set_dmx_static_color(
+        self, api: PoolCopClientAPI, mock_api: aioresponses
+    ):
+        mock_api.post(
+            re.compile(rf"{re.escape(BASE_URL)}/devices/2478/interactions/dmx"),
+            status=202,
+        )
+        await api.set_dmx(
+            2478,
+            on=True,
+            mode="StaticColor",
+            brightness=80,
+            color=RGBWColor(red=255, blue=128),
+        )
+        call = _sent(mock_api, "POST", "/devices/2478/interactions/dmx")
+        assert call.kwargs["params"] == {
+            "state": "true",
+            "mode": "StaticColor",
+            "brightness": 80,
+        }
+        assert call.kwargs["json"] == {"red": 255, "green": 0, "blue": 128, "white": 0}
+
+    async def test_set_dmx_rainbow(self, api: PoolCopClientAPI, mock_api: aioresponses):
+        mock_api.post(
+            re.compile(rf"{re.escape(BASE_URL)}/devices/2478/interactions/dmx"),
+            status=202,
+        )
+        await api.set_dmx(
+            2478, on=True, mode="RainbowSynced", brightness=50, cycle_duration="Slow"
+        )
+        call = _sent(mock_api, "POST", "/devices/2478/interactions/dmx")
+        assert call.kwargs["params"] == {
+            "state": "true",
+            "mode": "RainbowSynced",
+            "brightness": 50,
+            "cycleDuration": "Slow",
+        }
+        assert call.kwargs["json"] is None
+
+    async def test_set_dmx_off_ignores_the_rest(
+        self, api: PoolCopClientAPI, mock_api: aioresponses
+    ):
+        mock_api.post(
+            re.compile(rf"{re.escape(BASE_URL)}/devices/2478/interactions/dmx"),
+            status=202,
+        )
+        await api.set_dmx(
+            2478, on=False, mode="StaticColor", brightness=80, color=RGBWColor()
+        )
+        call = _sent(mock_api, "POST", "/devices/2478/interactions/dmx")
+        assert call.kwargs["params"] == {"state": "false"}
+        assert call.kwargs["json"] is None
 
     async def test_set_filtration_timer_mode_only(
         self, api: PoolCopClientAPI, mock_api: aioresponses

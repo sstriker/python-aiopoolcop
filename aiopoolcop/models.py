@@ -130,6 +130,61 @@ class FlowVisInfo:
 
 
 @dataclass(frozen=True)
+class RGBWColor:
+    """A DMX light color: red, green, blue and white channels (0-255)."""
+
+    red: int = 0
+    green: int = 0
+    blue: int = 0
+    white: int = 0
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> RGBWColor:
+        """Create an RGBWColor from an API response dict."""
+        return cls(
+            red=int(data.get("red") or 0),
+            green=int(data.get("green") or 0),
+            blue=int(data.get("blue") or 0),
+            white=int(data.get("white") or 0),
+        )
+
+    def to_dict(self) -> dict[str, int]:
+        """Serialize for the DMX command body."""
+        return {
+            "red": self.red,
+            "green": self.green,
+            "blue": self.blue,
+            "white": self.white,
+        }
+
+
+@dataclass(frozen=True)
+class DmxState:
+    """State of the DMX lighting.
+
+    ``mode`` is StaticColor or RainbowSynced; ``cycle_duration`` (the
+    RainbowSynced cycle) is Fast (20 s), Normal (1 min) or Slow (5 min).
+    """
+
+    state: bool = False
+    mode: str = "StaticColor"
+    brightness: float = 0.0
+    color: RGBWColor = field(default_factory=RGBWColor)
+    cycle_duration: str = "Normal"
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> DmxState:
+        """Create a DmxState from an API response dict."""
+        return cls(
+            state=bool(data.get("state", False)),
+            mode=data.get("mode") or "StaticColor",
+            brightness=data.get("brightness") or 0.0,
+            color=RGBWColor.from_dict(data.get("color") or {}),
+            cycle_duration=data.get("cycleDuration") or "Normal",
+        )
+
+
+@dataclass(frozen=True)
 class DeviceState:
     """Represents the full state of a PoolCop device."""
 
@@ -155,6 +210,8 @@ class DeviceState:
     flow_vis: list[FlowVisInfo] = field(default_factory=list)
     auxiliaries: dict[str, dict[str, bool]] = field(default_factory=dict)
     inputs: dict[str, bool] = field(default_factory=dict)
+    # None when no DMX lighting is installed
+    dmx: DmxState | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DeviceState:
@@ -208,6 +265,9 @@ class DeviceState:
             flow_vis=[FlowVisInfo.from_dict(f) for f in fv_data],
             auxiliaries=auxiliaries,
             inputs=inputs,
+            dmx=DmxState.from_dict(dmx)
+            if isinstance(dmx := data.get("dmx"), dict)
+            else None,
         )
 
 
@@ -682,6 +742,21 @@ class SuctionValveSettings:
 
 
 @dataclass(frozen=True)
+class DmxSettings:
+    """DMX lighting settings; ``type`` is the light model, e.g. EVAOpticsA12RGBW."""
+
+    installed: bool = False
+    type: str = ""
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> DmxSettings:
+        return cls(
+            installed=bool(data.get("installed", False)),
+            type=data.get("type") or "",
+        )
+
+
+@dataclass(frozen=True)
 class DeviceSettings:
     """All device settings."""
 
@@ -694,6 +769,8 @@ class DeviceSettings:
     suction_valve: SuctionValveSettings = field(default_factory=SuctionValveSettings)
     filtrations: list[FiltrationSettings] = field(default_factory=list)
     auxs: list[AuxSettings] = field(default_factory=list)
+    # None when no DMX lighting is installed
+    dmx: DmxSettings | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DeviceSettings:
@@ -732,6 +809,11 @@ class DeviceSettings:
             suction_valve=SuctionValveSettings.from_dict(sv_data),
             filtrations=[FiltrationSettings.from_dict(f) for f in filt_data],
             auxs=auxs,
+            dmx=(
+                DmxSettings.from_dict(dmx)
+                if isinstance(dmx := data.get("dmx"), dict)
+                else None
+            ),
         )
 
 
@@ -757,6 +839,7 @@ class EquipmentsInfo:
     has_energy_meter: bool = False
     has_pool_cover: bool = False
     has_jet_stream: bool = False
+    has_dmx_lights: bool = False
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> EquipmentsInfo:
@@ -774,6 +857,7 @@ class EquipmentsInfo:
             has_energy_meter=data.get("hasEnergyMeter", False),
             has_pool_cover=data.get("hasPoolCover", False),
             has_jet_stream=data.get("hasJetStream", False),
+            has_dmx_lights=data.get("hasDMXLights", False),
         )
 
 
