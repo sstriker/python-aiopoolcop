@@ -29,6 +29,7 @@ from .models import (
     Pool,
     PoolCopCommand,
     PoolCopDevice,
+    RGBWColor,
     WaterValveOptions,
 )
 
@@ -221,6 +222,29 @@ class PoolCopClientAPI:
         data = await self._request("GET", path, params={"page": page})
         items = (data.get("data") or []) if isinstance(data, dict) else []
         return [parse(item) for item in items]
+
+    async def check_health(self) -> bool:
+        """Tell whether the Client API reports itself up.
+
+        ``GET /health`` is public and not rate limited, so it is sent without
+        the API key and outside the request spacing. Returns False when the
+        API says it is unhealthy or can't be reached.
+        """
+        if self.session is None:
+            self.session = ClientSession()
+            self._close_session = True
+        try:
+            async with asyncio.timeout(self.request_timeout):
+                response = await self.session.get(
+                    self._build_url("/health"),
+                    headers={"Accept": "application/json", "User-Agent": USER_AGENT},
+                )
+                if response.status != HTTPStatus.OK:
+                    return False
+                body = await response.json(content_type=None)
+        except TimeoutError, ClientError, socket.gaierror, ValueError:
+            return False
+        return isinstance(body, dict) and body.get("status") == "ok"
 
     # ------------------------------------------------------------------
     # Pool endpoints
@@ -418,6 +442,42 @@ class PoolCopClientAPI:
             "POST",
             f"/devices/{device_id}/interactions/jetstreamstate",
             params={"jetStreamState": str(on).lower()},
+            return_json=False,
+        )
+
+    async def set_dmx(
+        self,
+        device_id: int,
+        *,
+        on: bool,
+        mode: str | None = None,
+        brightness: float | None = None,
+        color: RGBWColor | None = None,
+        cycle_duration: str | None = None,
+    ) -> None:
+        """Turn the DMX lighting on or off.
+
+        To turn it on, give ``mode`` (StaticColor or RainbowSynced) and
+        ``brightness`` (1-100 %), plus ``color`` for StaticColor or
+        ``cycle_duration`` (Fast, Normal or Slow) for RainbowSynced. Turning
+        it off ignores the other arguments.
+        """
+        params: dict[str, Any] = {"state": str(on).lower()}
+        body = None
+        if on:
+            if mode is not None:
+                params["mode"] = mode
+            if brightness is not None:
+                params["brightness"] = brightness
+            if cycle_duration is not None:
+                params["cycleDuration"] = cycle_duration
+            if color is not None:
+                body = color.to_dict()
+        await self._request(
+            "POST",
+            f"/devices/{device_id}/interactions/dmx",
+            params=params,
+            json=body,
             return_json=False,
         )
 

@@ -84,8 +84,10 @@ Pass your own `aiohttp.ClientSession` with `session=` to share a session
 | `set_auxiliary(device_id, module, aux_id, on=...)` | `POST .../interactions/auxstate` |
 | `set_heating_setpoint(device_id, setpoint, aux_id, module)` | `POST .../interactions/heatingsetpoint` |
 | `set_jet_stream(device_id, on=...)` | `POST .../interactions/jetstreamstate` |
+| `set_dmx(device_id, on=..., mode=None, brightness=None, color=None, cycle_duration=None)` | `POST .../interactions/dmx`: DMX RGBW lighting |
 | `clear_alarm(device_id, alarm_code)` | `DELETE .../interactions/clearalarm` |
 | `clear_all_alarms(device_id)` | `DELETE .../interactions/clearalarms` |
+| `check_health()` | `GET /health`: `True` if the API reports itself up (no key, not rate limited) |
 
 `get_pools()` and `get_devices()` fetch every page (100 items each) unless
 you pass `page=`. `get_commands()` returns one
@@ -96,11 +98,18 @@ page of the command history, latest first.
 `device.state.alarms` to their `Alarm` (severity `Remind`, `Warning`, `Error`
 or `Failure`, and a label and description in the user's language).
 
+`set_dmx()` turns DMX lighting on with a `mode` (`StaticColor` or
+`RainbowSynced`) and a `brightness` (1–100 %), plus a `color` (`RGBWColor`)
+for `StaticColor` or a `cycle_duration` (`Fast`, `Normal` or `Slow`) for
+`RainbowSynced`. `device.state.dmx` and `device.settings.dmx` are `None`
+without DMX lighting.
+
 ### Behaviour of the API to be aware of
 
 - **Rate limits:** at most one request per second per key, and 10 seconds
-  between requests on the same entity (pump state, valve position and
-  auxiliary state are exempt and allow 1 second). Exceeding them raises
+  between requests on the same entity (pump state, valve position, auxiliary
+  state, stop backwash and the water valve `OPTIONS` check are exempt and
+  allow 1 second). Exceeding them raises
   `PoolCopClientRateLimitError`, which carries `retry_after`: the seconds to
   wait (from the body's `retryAfterMs` or the `Retry-After` header, whichever
   is longer), or `None` if the server didn't say. The client spaces its own requests by
@@ -120,7 +129,7 @@ All exceptions derive from `PoolCopClientError`:
 
 | Exception | Raised on |
 | --- | --- |
-| `PoolCopClientAuthError` | HTTP 401/403 (missing or invalid key) |
+| `PoolCopClientAuthError` | HTTP 401/403 (missing or invalid key, or a command without write permission on the device) |
 | `PoolCopClientAccessExpiredError` | HTTP 402 (the device's cloud access has expired) |
 | `PoolCopClientNotFoundError` | HTTP 404 |
 | `PoolCopClientRateLimitError` | HTTP 429 |
